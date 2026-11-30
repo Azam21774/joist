@@ -11,6 +11,7 @@ const DEFAULTS = {
     typingDelayMs: null,
     recipientTypingDelayMs: null,
     batchDelayMs: null,
+    parallel: false,
     chromePath: '',
     subject: '',
     message: ''

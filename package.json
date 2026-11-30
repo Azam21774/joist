@@ -11,7 +11,7 @@
     "dist:all": "electron-builder --mac --win portable --x64"
   },
   "dependencies": {
-    "puppeteer-core": "^24.0.0"
+    "puppeteer-core": "^24.43.1"
   },
   "devDependencies": {
     "electron": "^35.0.0",

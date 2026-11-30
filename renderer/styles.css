@@ -109,7 +109,7 @@ h2{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:v
 
 /* dialog / toast */
 dialog{background:var(--card);color:var(--tx);border:1px solid var(--line2);border-radius:16px;padding:20px;width:520px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
-dialog::backdrop{background:rgba(5,7,10,.7);backdrop-filter:blur(3px)}
+dialog::backdrop{background:rgba(5,7,10,.78)}
 dialog h3{margin:0 0 4px;font-size:16px}
 #toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,30px);background:#1c2331;border:1px solid var(--line2);padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:.25s;font-weight:600}
 #toast.show{opacity:1;transform:translate(-50%,0)}
@@ -131,3 +131,15 @@ html,body{overflow:auto}
   .grid{grid-template-columns:1fr}
   .stats{grid-template-columns:repeat(2,1fr)}
 }
+
+.card,.logs,.stat{contain:layout paint}
+
+.switch{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;padding:0 6px;color:var(--mu);font-weight:600;font-size:12.5px}
+.switch input{display:none}
+.switch .trk{width:34px;height:20px;border-radius:99px;background:#1c2331;border:1px solid var(--line2);position:relative;transition:.2s}
+.switch .trk::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--mu);transition:.2s}
+.switch input:checked+.trk{background:rgba(255,138,43,.25);border-color:var(--ac)}
+.switch input:checked+.trk::after{left:16px;background:var(--ac)}
+.switch input:checked~em{color:var(--tx)}
+.switch input:disabled+.trk{opacity:.45}.switch:has(input:disabled){cursor:not-allowed}
+.switch em{font-style:normal}

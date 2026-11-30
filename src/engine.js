@@ -162,6 +162,8 @@ class Engine extends EventEmitter {
     this.abort = false;
     this.pauseReq = false;
     this.resumeFn = null;
+    this._pausePromise = null;
+    this.inflight = 0;
     this.loopPromise = null;
     this.seq = 0;
     this.logs = [];
@@ -500,16 +502,25 @@ class Engine extends EventEmitter {
     });
   }
 
+  // Called by the sequential loop and by every parallel worker before taking new work.
   async _gate() {
     if (this.abort) throw new Aborted();
     if (this.pauseReq) {
-      this.setRun('paused');
-      this.log('Paused.', 'warn');
-      await new Promise(r => (this.resumeFn = r));
-      this.resumeFn = null;
+      if (!this._pausePromise) this._pausePromise = new Promise(r => (this.resumeFn = r));
+      // "paused" only once no batch is in flight (parallel workers may still be sending)
+      if (this.inflight === 0 && this.runState !== 'paused') {
+        this.setRun('paused');
+        this.log('Paused.', 'warn');
+      }
+      await this._pausePromise;
       if (this.abort) throw new Aborted();
-      this.setRun('running');
     }
+  }
+  _release() {
+    const r = this.resumeFn;
+    this.resumeFn = null;
+    this._pausePromise = null;
+    if (r) r();
   }
 
   async _pickAccount() {
@@ -553,44 +564,113 @@ class Engine extends EventEmitter {
     this.log(`${n}/${this.d.accounts.length} account(s) ready.`, n ? 'success' : 'warn');
   }
 
-  async _loop(prepare) {
+  // Takes the next batch of pending recipients and sends it with `acct`.
+  // Returns 'ok' | 'none' (nothing pending) | 'failed' (account marked inactive, batch back to pending).
+  async _runBatch(acct) {
     const d = this.d;
+    const size = Math.max(1, toNum(d.settings.batchSize) || 10);
+    const batch = d.recipients.filter(r => r.status === 'pending').slice(0, size);
+    if (!batch.length) return 'none';
+    batch.forEach(r => (r.status = 'sending'));
+    this.inflight++;
+    this.setStatus(acct, 'busy', `Sending ${batch.length} recipients…`);
+    this.log(`Batch (${batch.length}) → ${acct.email}`);
     try {
-      if (prepare) await this._prepare();
+      await this._sendBatch(acct, batch);
+      const e = this.rt.get(acct.id);
+      if (e) e.lastUsed = ++this.seq;
+      if (acct.status === 'busy') this.setStatus(acct, 'active', 'Ready');
+      this.log(`Sent ${batch.length} recipients ✔ (${acct.email})`, 'success');
+      return 'ok';
+    } catch (e) {
+      batch.forEach(r => { if (r.status === 'sending') r.status = 'pending'; });
+      if (e.aborted) {
+        if (acct.status === 'busy' && this.rt.has(acct.id)) this.setStatus(acct, 'active', 'Ready');
+        throw e;
+      }
+      this.log(`${acct.email}: batch failed — ${e.message}. The same batch will go to another account.`, 'error');
+      await this.markInactive(acct.id, e.message);
+      return 'failed';
+    } finally {
+      this.inflight--;
+      this.store.save();
+    }
+  }
+
+  // Mode 1 (default): one batch at a time, accounts take turns (round-robin).
+  async _loopSequential() {
+    const d = this.d;
+    while (true) {
+      await this._gate();
+      if (!d.recipients.some(r => r.status === 'pending')) {
+        this.setRun('done');
+        this.log('All recipients processed ✔', 'success');
+        return;
+      }
+      const acct = await this._pickAccount();
+      const res = await this._runBatch(acct);
+      if (res === 'ok' && d.recipients.some(r => r.status === 'pending')) await this._batchDelay();
+    }
+  }
+
+  // Mode 2: every active account sends at the same time, each pulling its own next batch.
+  async _worker(acct) {
+    while (true) {
+      await this._gate();
+      if (acct.status !== 'active' || !this.rt.has(acct.id)) return;
+      const res = await this._runBatch(acct);
+      if (res !== 'ok') return; // nothing left, or this account went inactive
+      if (this.d.recipients.some(r => r.status === 'pending')) await this._batchDelay();
+    }
+  }
+
+  async _loopParallel() {
+    const d = this.d;
+    const workers = new Map();
+    let abortErr = null;
+    const spawn = a => {
+      const p = this._worker(a)
+        .catch(e => { if (e.aborted) abortErr = e; else this.log(`Worker error (${a.email}): ${e.message}`, 'error'); })
+        .finally(() => workers.delete(a.id));
+      workers.set(a.id, p);
+    };
+    this.log('Parallel mode: all active accounts send at the same time.', 'success');
+    try {
       while (true) {
         await this._gate();
-        const pending = d.recipients.filter(r => r.status === 'pending');
-        if (!pending.length) {
+        if (abortErr) throw abortErr;
+        const pending = d.recipients.some(r => r.status === 'pending');
+        const active = d.accounts.filter(a => a.status === 'active' && this.rt.has(a.id));
+        if (!pending && workers.size === 0) {
           this.setRun('done');
           this.log('All recipients processed ✔', 'success');
           return;
         }
-        const acct = await this._pickAccount();
-        const size = Math.max(1, toNum(d.settings.batchSize) || 10);
-        const batch = d.recipients.filter(r => r.status === 'pending').slice(0, size);
-        if (!batch.length) continue;
-        batch.forEach(r => (r.status = 'sending'));
-        this.setStatus(acct, 'busy', `Sending ${batch.length} recipients…`);
-        this.log(`Batch (${batch.length}) → ${acct.email}`);
-        try {
-          await this._sendBatch(acct, batch);
-          const e = this.rt.get(acct.id);
-          if (e) e.lastUsed = ++this.seq;
-          if (acct.status === 'busy') this.setStatus(acct, 'active', 'Ready');
-          this.log(`Sent ${batch.length} recipients ✔ (${acct.email})`, 'success');
-          if (d.recipients.some(r => r.status === 'pending')) await this._batchDelay();
-        } catch (e) {
-          batch.forEach(r => { if (r.status === 'sending') r.status = 'pending'; });
-          if (e.aborted) {
-            if (acct.status === 'busy' && this.rt.has(acct.id)) this.setStatus(acct, 'active', 'Ready');
-            this.setRun('stopped');
-            return;
+        if (pending) active.filter(a => !workers.has(a.id)).forEach(spawn); // new / re-logged-in accounts join here
+        const anyAccount = workers.size > 0 || active.length > 0 || d.accounts.some(a => a.status === 'busy');
+        if (pending && !anyAccount) {
+          if (this.runState !== 'waiting') {
+            this.setRun('waiting');
+            this.log('No active account. Add a new account and click Open / Login — the remaining recipients will continue from where they left off.', 'warn');
           }
-          this.log(`${acct.email}: batch failed — ${e.message}. The same batch will go to another account.`, 'error');
-          await this.markInactive(acct.id, e.message);
+        } else if (this.runState === 'waiting') {
+          this.setRun('running');
+          this.log('Active account available, resuming.', 'success');
         }
-        this.store.save();
+        await this.sleep(500);
       }
+    } finally {
+      // never leave workers running after stop/abort: they revert their own batches
+      await Promise.allSettled([...workers.values()]);
+    }
+  }
+
+  async _loop(prepare) {
+    const d = this.d;
+    try {
+      if (prepare) await this._prepare();
+      if (d.settings.parallel) await this._loopParallel();
+      else await this._loopSequential();
     } catch (e) {
       if (!e.aborted) this.log(`Engine error: ${e.message}`, 'error');
       this.d.recipients.forEach(r => { if (r.status === 'sending') r.status = 'pending'; });
@@ -628,8 +708,8 @@ class Engine extends EventEmitter {
   resume() {
     if (this.runState === 'paused' || this.runState === 'pausing') {
       this.pauseReq = false;
-      if (this.resumeFn) this.resumeFn();
-      else this.setRun('running');
+      this._release();
+      this.setRun('running');
       this.log('Resumed.', 'success');
       return { ok: true };
     }
@@ -645,7 +725,7 @@ class Engine extends EventEmitter {
     this.abort = true;
     this.pauseReq = false;
     this.setRun('stopping');
-    if (this.resumeFn) this.resumeFn();
+    this._release();
     try { await this.loopPromise; } catch {}
     this.abort = false;
     this.setRun('stopped');

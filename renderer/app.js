@@ -57,6 +57,7 @@ function render() {
   $('#bResume').disabled = !(['paused', 'pausing'].includes(st) || (st === 'stopped' && pend > 0));
   $('#bPause').disabled = !['running', 'waiting'].includes(st);
   $('#bStop').disabled = !live;
+  $('#fParallel').disabled = live; // mode is read when a run starts
   $('#bRestart').disabled = !rec.length || st === 'stopping';
   $('#recClearAll').disabled = $('#recClearSent').disabled = false;
 
@@ -130,6 +131,7 @@ function fillForm(s) {
   $('#fType').value = s.typingDelayMs ?? '';
   $('#fRType').value = s.recipientTypingDelayMs ?? '';
   $('#fChrome').value = s.chromePath || '';
+  $('#fParallel').checked = !!s.parallel;
 }
 let saveT;
 function saveForm() {
@@ -142,11 +144,13 @@ function saveForm() {
     batchDelayMs: num($('#fBatchDelay').value),
     typingDelayMs: num($('#fType').value),
     recipientTypingDelayMs: num($('#fRType').value),
-    chromePath: $('#fChrome').value.trim()
+    chromePath: $('#fChrome').value.trim(),
+    parallel: $('#fParallel').checked
   }), 250);
 }
 ['#fSubject', '#fMessage', '#fEstimate', '#fBatch', '#fBatchDelay', '#fType', '#fRType', '#fChrome']
   .forEach(s => $(s).addEventListener('input', saveForm));
+$('#fParallel').addEventListener('change', saveForm);
 
 // ------------------------------------------------------------ dialogs
 function bulkDialog({ title, hint, placeholder }) {
