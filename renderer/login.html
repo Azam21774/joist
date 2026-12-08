@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Joist Mailer — Login</title>
+<link rel="stylesheet" href="styles.css" />
+<link rel="icon" href="logo.png" />
+</head>
+<body class="login-body">
+  <main class="login-wrap">
+    <div class="login-card">
+      <img class="login-logo" src="logo.png" alt="" />
+      <h1>Joist Mailer</h1>
+      <p class="login-sub">Log in with your username and license key</p>
+
+      <div id="checking" class="login-checking hide">
+        <span class="spin"></span><span>Checking your license…</span>
+      </div>
+
+      <form id="form" class="login-form" autocomplete="off">
+        <label class="fl" for="username">Username</label>
+        <input id="username" class="in" placeholder="Your username" spellcheck="false" />
+
+        <label class="fl" for="key">License key</label>
+        <input id="key" class="in mono" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" spellcheck="false" />
+
+        <div id="err" class="login-err hide"></div>
+
+        <button id="go" class="btn go login-btn" type="submit">Log in</button>
+      </form>
+
+      <div class="login-device">
+        Device ID: <code id="dev">…</code>
+        <button id="copyDev" class="linkbtn" type="button">copy</button>
+      </div>
+    </div>
+  </main>
+  <script src="login.js"></script>
+</body>
+</html>

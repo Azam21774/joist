@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffc06e"/>
+      <stop offset="0.55" stop-color="#ff8a2b"/>
+      <stop offset="1" stop-color="#f0621a"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="env" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1606"/>
+      <stop offset="1" stop-color="#160a02"/>
+    </linearGradient>
+  </defs>
+
+  <!-- tile -->
+  <rect x="48" y="48" width="928" height="928" rx="220" fill="url(#bg)"/>
+  <path d="M268 48h488a220 220 0 0 1 220 220v40c-150-90-330-120-464-120S348 218 48 330v-62A220 220 0 0 1 268 48z" fill="url(#shine)"/>
+
+  <!-- speed lines (multi-account, fast dispatch) -->
+  <g stroke="#1a0e02" stroke-linecap="round" stroke-width="44">
+    <line x1="150" y1="430" x2="290" y2="430"/>
+    <line x1="190" y1="530" x2="290" y2="530"/>
+    <line x1="230" y1="630" x2="290" y2="630"/>
+  </g>
+
+  <!-- envelope -->
+  <g transform="translate(330 300)">
+    <rect x="0" y="0" width="520" height="400" rx="64" fill="url(#env)"/>
+    <path d="M40 60 L260 230 L480 60" fill="none" stroke="#ffb15c" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M44 352 L190 210 M476 352 L330 210" fill="none" stroke="#ffb15c" stroke-opacity="0.45" stroke-width="30" stroke-linecap="round"/>
+  </g>
+
+  <!-- "sent" check badge -->
+  <circle cx="800" cy="720" r="128" fill="#3ddc97" stroke="#1a0e02" stroke-width="30"/>
+  <path d="M742 722 l40 40 l78 -84" fill="none" stroke="#0b2a1c" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
